@@ -365,7 +365,22 @@ pf(accent),
         eprintln!("fastfetch: {e}");
     }
     update_fish(accent);
-    if let Err(e) = update_niri(accent) {
-        eprintln!("niri: {e}");
+    fn update_wm(accent: Rgb) {
+        if env::var_os("NIRI_SOCKET").is_some() {
+            println!("Оконный менеджер: niri");
+            if !cfg().join("niri/config.kdl").exists() {
+                eprintln!("Не найдена конфигурация для niri {}", cfg().join("niri/config.kdl").display());
+            }
+            if let Err(e) = update_niri(accent) {
+                eprintln!("niri: {e}");
+            }
+        } else if env::var_os("SWAYSOCK").is_some() {
+            println!("Оконный менеджер определен как sway");
+            update_sway(accent);
+        } else if env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            println!("Оконный менеджер определен как Hyprland");
+            update_hypr(accent);
+        } else {
+            println!("Оконный менеджер не определён: рамка окна не изменена");
+        }
     }
-}
