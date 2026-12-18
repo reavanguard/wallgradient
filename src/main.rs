@@ -59,7 +59,6 @@ fn dominant_color(path: &PathBuf) -> Option<Rgb> {
             return None;
         }
     };
-    eprintln!("формат: {:?}", reader.format());
     let img = match reader.decode() {
         Ok(i) => i.thumbnail(100, 100).to_rgb8(),
         Err(e) => {
@@ -379,7 +378,9 @@ pf(accent),
         let s = String::from_utf8_lossy(&out.stdout).to_string();
         let words: Vec<&str> = s.split_whitespace().collect();
         let i = words.iter().position(|w| *w == "-i" || *w == "--image")?;
-        words.get(i + 1).map(PathBuf::from)
+        words
+        .get(i + 1)
+        .map(|p| PathBuf::from(p.trim_matches(|c| c == '"' || c == '\'')))
     }
 
     /// sway
@@ -422,20 +423,157 @@ pf(accent),
             println!("Оконный менеджер не определён: рамка окна не изменена");
         }
     }
+    fn render(text: &str, colors: &[(&str, Rgb)]) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(a) = rest.find("{{") {
+            out.push_str(&rest[..a]);
+            let after = &rest[a + 2..];
+            let Some(b) = after.find("}}") else {
+                out.push_str(&rest[a..]);
+                return out;
+            };
+            let key = after[..b].trim();
+            let (name, fmt) = key.split_once('.').unwrap_or((key, "hex"));
+            let repl = colors.iter().find(|(n, _)| *n == name).and_then(|(_, c)| match fmt {
+                "hex" => Some(hex(*c)),
+                                                                        "nohash" => Some(hex_nohash(*c)),
+                                                                        "rgb" => Some(format!("{}, {}, {}", c.0, c.1, c.2)),
+                                                                        "ansi" => Some(ansi(*c)),
+                                                                        _ => None,
+            });
+            match repl {
+                Some(r) => out.push_str(&r),
+                None => out.push_str(&rest[a..a + 2 + b + 2]), // оставляем как было
+            }
+            rest = &after[b + 2..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn expand_path(p: &str) -> PathBuf {
+        let p = p.trim();
+        if let Some(r) = p.strip_prefix("~/") {
+            home().join(r)
+        } else {
+            PathBuf::from(p.replace("$HOME", home().to_str().unwrap_or("")))
+        }
+    }
+
+    fn directive_value(s: &str) -> String {
+        s.trim()
+        .trim_end_matches("*/")
+        .trim_end_matches("-->")
+        .trim()
+        .to_string()
+    }
+
+    fn update_templates(accent: Rgb) {
+        let dir = cfg().join("wallgradient/templates");
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return;
+        };
+        let colors = [
+            ("accent", accent),
+            ("accent_dim", dim(accent)),
+            ("accent_light", lighten(accent)),
+        ];
+
+        for entry in entries.flatten() {
+            let tpl = entry.path();
+            if !tpl.is_file() {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&tpl) else {
+                continue;
+            };
+
+            let mut target: Option<String> = None;
+            let mut reload: Option<String> = None;
+            let mut body: Vec<&str> = Vec::new();
+            for line in text.lines() {
+                if let Some(i) = line.find("wc-target:") {
+                    target = Some(directive_value(&line[i + 10..]));
+                } else if let Some(i) = line.find("wc-reload:") {
+                    reload = Some(directive_value(&line[i + 10..]));
+                } else {
+                    body.push(line);
+                }
+            }
+            let Some(target) = target else {
+                eprintln!("шаблон {}: нет строки wc-target:", tpl.display());
+                continue;
+            };
+
+            let out_path = expand_path(&target);
+            if let Some(parent) = out_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let rendered = render(&(body.join("\n") + "\n"), &colors);
+
+            if fs::read_to_string(&out_path).ok().as_deref() == Some(rendered.as_str()) {
+                continue;
+            }
+            if let Err(e) = fs::write(&out_path, &rendered) {
+                eprintln!("шаблон {}: {e}", tpl.display());
+                continue;
+            }
+            if let Some(cmd) = reload {
+                let _ = Command::new("sh").args(["-c", &cmd]).status();
+            }
+        }
+    }
+
+    fn debug_sources() {
+        eprintln!("[debug] папка конфигов: {}", cfg().display());
+        for k in ["NIRI_SOCKET", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE"] {
+            eprintln!("[debug] {k} задана: {}", env::var_os(k).is_some());
+        }
+        eprintln!("[debug] sway config: {:?}", wallpaper_from_sway());
+        eprintln!("[debug] niri config: {:?}", wallpaper_from_niri());
+        eprintln!("[debug] swaybg:      {:?}", wallpaper_from_swaybg());
+    }
+
+    fn auto_wallpaper() -> Option<PathBuf> {
+        let ok = |p: Option<PathBuf>| p.filter(|p| p.is_file());
+        if env::var_os("SWAYSOCK").is_some() {
+            ok(wallpaper_from_sway()).or_else(|| ok(wallpaper_from_swaybg()))
+        } else if env::var_os("NIRI_SOCKET").is_some() {
+            ok(wallpaper_from_swaybg()).or_else(|| ok(wallpaper_from_niri()))
+        } else {
+            ok(wallpaper_from_swaybg())
+            .or_else(|| ok(wallpaper_from_niri()))
+            .or_else(|| ok(wallpaper_from_sway()))
+        }
+    }
+
     fn main() {
+        if env::var_os("WALLGRADIENT_DEBUG").is_some() {
+            debug_sources();
+        }
+
         let path = env::args()
         .nth(1)
         .map(PathBuf::from)
-        .or_else(wallpaper_from_sway)
-        .or_else(wallpaper_from_niri)
-        .or_else(wallpaper_from_swaybg)
+        .or_else(auto_wallpaper)
         .unwrap_or_else(|| {
             eprintln!("Укажите путь к обоям: wallgradient /path/to/img.png");
             std::process::exit(1);
         });
 
+        let path = PathBuf::from(
+            path.to_string_lossy()
+            .trim_matches(|c| c == '"' || c == '\'')
+            .to_string(),
+        );
+
         let Some(base) = dominant_color(&path) else {
-            eprintln!("Ошибка при чтении изображения: {}", path.display());
+            eprintln!(
+                "Ошибка при чтении изображения: {:?} (существует: {})",
+                      path,
+                      path.exists()
+            );
             std::process::exit(1);
         };
         let accent = brighten(base);
@@ -453,5 +591,5 @@ pf(accent),
         }
         update_fish(accent);
         update_wm(accent);
+        update_templates(accent);
     }
-
