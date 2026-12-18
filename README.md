@@ -1,13 +1,11 @@
-wallgradient - the "out-of-the-box" program that modifies bar and fetch gradients and have templates support (WIP)
+wallgradient picks the dominant color of your wallpaper and recolors your bar, fetch tools, shell prompt and window border, not a daemon. templates let you recolor anything else (WIP).
 
-## WORKING WITH:
-Window Manager: niri, sway
+## SUPPORTED
 
-have support for: hyprland (not tested)
-
-Fetch:fastfetch, pfetch
-
-Bar: only waybar (not fully)
+- **Compositors:** niri, sway (focused window border). Hyprland: implemented, not tested.
+- **Bar:** waybar (text and font icons; image icons such as tray icons are not recolored).
+- **Fetch:** fastfetch, pfetch (fastfetch's config is only edited if it contains `// wc` markers (or doesn't exist yet)).
+- **Shell:** fish 
 
 ## TEMPLATES
 
