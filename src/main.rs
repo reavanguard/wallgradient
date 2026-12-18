@@ -26,7 +26,6 @@ fn wallpaper_from_sway() -> Option<PathBuf> {
         }
         let Some(i) = l.find(" bg ") else { continue };
         let mut rest = l[i + 4..].trim();
-        // отбрасываем режим масштабирования в конце строки
         for mode in ["fill", "fit", "stretch", "center", "tile"] {
             if let Some(r) = rest.strip_suffix(mode) {
                 rest = r.trim();
@@ -112,7 +111,7 @@ fn ansi(c: Rgb) -> String {
     format!("38;2;{};{};{}", c.0, c.1, c.2)
 }
 
-/// Waybar: 
+/// waybar
 const WC_IMPORT: &str = "@import \"colors.css\"; /* wc-import */\n";
 const WC_RULES: &str = "
 /* wc-start */
@@ -131,7 +130,6 @@ fn strip_block(text: &str, start: &str, end: &str) -> String {
     text.to_string()
 }
 
-/// Waybar: пишет colors.css и сам подключает его и правила в style.css.
 fn update_waybar(accent: Rgb) -> std::io::Result<()> {
     let dir = home().join(".config/waybar");
     fs::create_dir_all(&dir)?;
@@ -157,7 +155,7 @@ fn update_waybar(accent: Rgb) -> std::io::Result<()> {
         format!("{}{}{}", WC_IMPORT, body.trim_end(), WC_RULES),
     )?;
 
-    // SIGUSR2 — перезагрузка конфига и стилей waybar
+    // SIGUSR2
     let _ = Command::new("pkill").args(["-SIGUSR2", "waybar"]).status();
     Ok(())
 }
@@ -239,11 +237,11 @@ fn pf(c: Rgb) -> String {
         .unwrap_or(false)
     }
 
-    /// fish: цвета приглашения и обёртка для pfetch. Только пишем файлы.
+    /// fish
     fn update_fish(accent: Rgb) {
         let dir = cfg().join("fish");
         if !dir.exists() {
-            return; // fish не используется
+            return; 
         }
         let light = lighten(accent);
 
