@@ -1,4 +1,4 @@
-wallgradient picks the dominant color of your wallpaper and recolors your bar, fetch tools, shell prompt and window border, not a daemon. templates let you recolor anything else (WIP).
+wallgradient picks the dominant color of your wallpaper and recolors your bar, fetch tools, shell prompt and window border. it is a single binary, not a daemon: run it at startup and after changing the wallpaper. templates let you recolor anything else (WIP).
 
 ## SUPPORTED
 
@@ -6,18 +6,17 @@ wallgradient picks the dominant color of your wallpaper and recolors your bar, f
 - **Bar:** waybar (text and font icons; image icons such as tray icons are not recolored).
 - **Fetch:** fastfetch, pfetch (fastfetch's config is only edited if it contains `// wc` markers (or doesn't exist yet)).
 - **Shell:** fish 
+- **Wallpaper detection:** sway config, niri `config.kdl` (`swaybg`), or a running `swaybg`. Otherwise pass the path: `wallgradient /path/to/image.png`.
 
 ## TEMPLATES
 
-templates allow you to recolor any application to match your wallpaper without modifying its source code
-place a template file in `~/.config/wallgradient/templates/`; each time `wallgradient` runs, it will substitute the colors and write the result to your specified location
+templates allow you to recolor any application to match your wallpaper without modifying its source code. place a template file in `~/.config/wallgradient/templates/`; each time `wallgradient` runs, it will substitute the colors and write the result to your specified location
 
 - `wc-target:` the destination for the output (required). Internal control lines are not included in the final output
 - `wc-reload:` a command to execute after an update (optional; runs only if the file has changed)
 - Placeholders: `{{accent}}`, `{{accent_dim}}`, `{{accent_light}}`.
 - Formats: `{{accent.hex}}` (`#7d9abe`, the default), `.nohash`, `.rgb`, `.ansi`.
 
-the file specified in `wc-target` is completely overwritten; therefore, you should reference it
-from the application's main configuration file (using `include`, `@import`, etc.) rather than
-pointing `wc-target` directly to the main configuration file itself
-commands defined in `wc-reload` are executed with your user privileges—only use templates you trust
+the file specified in `wc-target` is completely overwritten, so reference it from the application's main configuration file (using `include`, `@import`, etc.) rather than pointing `wc-target` directly at the main file itself.
+
+commands defined in `wc-reload` are executed with your user privileges - only use templates you trust.
