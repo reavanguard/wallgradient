@@ -20,3 +20,21 @@ templates allow you to recolor any application to match your wallpaper without m
 the file specified in `wc-target` is completely overwritten, so reference it from the application's main configuration file (using `include`, `@import`, etc.) rather than pointing `wc-target` directly at the main file itself.
 
 commands defined in `wc-reload` are executed with your user privileges - only use templates you trust.
+
+## INSTALLATION
+
+requires the Rust toolchain
+
+```sh
+git clone https://github.com/reavanguard/wallgradient
+cd wallgradient
+cargo build --release
+install -Dm755 target/release/wallgradient ~/.local/bin/wallgradient
+```
+
+run it at startup and after changing the wallpaper. use the full path, because a compositor may not have `~/.local/bin` in its `PATH`:
+
+- sway: `exec_always ~/.local/bin/wallgradient`
+- niri (`config.kdl`): `spawn-at-startup "/home/<user>/.local/bin/wallgradient"`
+
+for waybar, wallgradient writes `~/.config/waybar/colors.css` and edits your `style.css` (it adds an `@import` and a block between `/* wc-start */` and `/* wc-end */`).
