@@ -37,4 +37,6 @@ run it at startup and after changing the wallpaper. use the full path, because a
 - sway: `exec_always ~/.local/bin/wallgradient`
 - niri (`config.kdl`): `spawn-at-startup "/home/<user>/.local/bin/wallgradient"`
 
-for waybar, wallgradient writes `~/.config/waybar/colors.css` and edits your `style.css` (it adds an `@import` and a block between `/* wc-start */` and `/* wc-end */`).
+for waybar, wallgradient writes `~/.config/waybar/colors.css` and edits your `style.css`: it adds an `@import` line and a block between `/* wc-start */` and `/* wc-end */`, which recolors all text and font icons in the bar. remove those two things to undo it.
+
+if you change the wallpaper from a script, call wallgradient at the end and pass the new path: `wallgradient "$img"`.
