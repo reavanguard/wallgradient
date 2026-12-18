@@ -45,7 +45,28 @@ fn wallpaper_from_sway() -> Option<PathBuf> {
 
 /// main color
 fn dominant_color(path: &PathBuf) -> Option<Rgb> {
-    let img = image::open(path).ok()?.thumbnail(100, 100).to_rgb8();
+    let reader = match image::ImageReader::open(path) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("открытие файла: {e}");
+            return None;
+        }
+    };
+    let reader = match reader.with_guessed_format() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("определение формата: {e}");
+            return None;
+        }
+    };
+    eprintln!("формат: {:?}", reader.format());
+    let img = match reader.decode() {
+        Ok(i) => i.thumbnail(100, 100).to_rgb8(),
+        Err(e) => {
+            eprintln!("декодирование: {e}");
+            return None;
+        }
+    };
 
     // key rgb
     let mut buckets: HashMap<(u8, u8, u8), (f64, f64, f64, f64)> = HashMap::new();
@@ -131,8 +152,10 @@ fn strip_block(text: &str, start: &str, end: &str) -> String {
 }
 
 fn update_waybar(accent: Rgb) -> std::io::Result<()> {
-    let dir = home().join(".config/waybar");
-    fs::create_dir_all(&dir)?;
+    let dir = cfg().join("waybar");
+    if !dir.exists() {
+        return Ok(());
+    }
     fs::write(
         dir.join("colors.css"),
         format!(
@@ -143,6 +166,9 @@ fn update_waybar(accent: Rgb) -> std::io::Result<()> {
     )?;
 
     let style_path = dir.join("style.css");
+    if !style_path.exists() {
+        return Ok(());
+    }
     let old = fs::read_to_string(&style_path).unwrap_or_default();
     let without_import: String = old
         .lines()
@@ -181,7 +207,10 @@ const FF_TEMPLATE: &str = r#"{
 
 /// fastfetch if there is no // wc in config
 fn update_fastfetch(accent: Rgb) -> std::io::Result<()> {
-    let dir = home().join(".config/fastfetch");
+    if !in_path("fastfetch") {
+        return Ok(());
+    }
+    let dir = cfg().join("fastfetch");
     fs::create_dir_all(&dir)?;
     let path = dir.join("config.jsonc");
     let color = ansi(accent);
@@ -189,7 +218,11 @@ fn update_fastfetch(accent: Rgb) -> std::io::Result<()> {
     let mut text = fs::read_to_string(&path).unwrap_or_default();
     if !text.contains("// wc") {
         if path.exists() {
-            fs::copy(&path, dir.join("config.jsonc.bak"))?;
+            eprintln!(
+                "fastfetch: в {} нет маркеров `// wc`, конфигурация не тронута",
+                path.display()
+            );
+            return Ok(());
         }
         text = FF_TEMPLATE.to_string();
     }
@@ -340,36 +373,41 @@ pf(accent),
         }
         None
     }
-      fn main() {
-            let path = env::args()
-        .nth(1)
-        .map(PathBuf::from)
-        .or_else(wallpaper_from_sway)
-        .or_else(wallpaper_from_niri)
-        .unwrap_or_else(|| {
-            eprintln!("Не удалось распознать, укажите путь вручную: wallcolor /path/to/img.png");
-            std::process::exit(1);
-        });
-
-    let Some(base) = dominant_color(&path) else {
-        eprintln!("Произошел сбой при чтении изображения: {}", path.display());
-        std::process::exit(1);
-    };
-    let accent = brighten(base);
-    println!("Основной цвет обнаружен как : {} -> акцент {}", hex(base), hex(accent));
-
-    if let Err(e) = update_waybar(accent) {
-        eprintln!("waybar: {e}");
+   /// sway
+   fn wallpaper_from_swaybg() -> Option<PathBuf> {
+        let out = Command::new("pgrep").args(["-a", "swaybg"]).output().ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        let words: Vec<&str> = s.split_whitespace().collect();
+        let i = words.iter().position(|w| *w == "-i" || *w == "--image")?;
+        words.get(i + 1).map(PathBuf::from)
     }
-    if let Err(e) = update_fastfetch(accent) {
-        eprintln!("fastfetch: {e}");
+
+    /// sway
+    fn update_sway(accent: Rgb) {
+        let c = hex(accent);
+        let d = hex(dim(accent));
+        // border, background, text, indicator, child_border
+        let _ = Command::new("swaymsg")
+        .args(["client.focused", &c, &d, "#ffffff", &c, &c])
+        .status();
     }
-    update_fish(accent);
+
+    /// hyprland
+    fn update_hypr(accent: Rgb) {
+        let _ = Command::new("hyprctl")
+        .args([
+            "keyword",
+            "general:col.active_border",
+            &format!("rgb({})", hex_nohash(accent)),
+        ])
+        .status();
+    }
+
     fn update_wm(accent: Rgb) {
         if env::var_os("NIRI_SOCKET").is_some() {
             println!("Оконный менеджер: niri");
             if !cfg().join("niri/config.kdl").exists() {
-                eprintln!("Не найдена конфигурация для niri {}", cfg().join("niri/config.kdl").display());
+                eprintln!("Не найдена конфигурация niri {}", cfg().join("niri/config.kdl").display());
             }
             if let Err(e) = update_niri(accent) {
                 eprintln!("niri: {e}");
@@ -384,3 +422,36 @@ pf(accent),
             println!("Оконный менеджер не определён: рамка окна не изменена");
         }
     }
+    fn main() {
+        let path = env::args()
+        .nth(1)
+        .map(PathBuf::from)
+        .or_else(wallpaper_from_sway)
+        .or_else(wallpaper_from_niri)
+        .or_else(wallpaper_from_swaybg)
+        .unwrap_or_else(|| {
+            eprintln!("Укажите путь к обоям: wallgradient /path/to/img.png");
+            std::process::exit(1);
+        });
+
+        let Some(base) = dominant_color(&path) else {
+            eprintln!("Ошибка при чтении изображения: {}", path.display());
+            std::process::exit(1);
+        };
+        let accent = brighten(base);
+        println!(
+            "Основной цвет обнаружен как : {} -> акцент {}",
+            hex(base),
+                 hex(accent)
+        );
+
+        if let Err(e) = update_waybar(accent) {
+            eprintln!("waybar: {e}");
+        }
+        if let Err(e) = update_fastfetch(accent) {
+            eprintln!("fastfetch: {e}");
+        }
+        update_fish(accent);
+        update_wm(accent);
+    }
+
