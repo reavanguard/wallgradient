@@ -241,11 +241,10 @@ fn pf(c: Rgb) -> String {
     fn update_fish(accent: Rgb) {
         let dir = cfg().join("fish");
         if !dir.exists() {
-            return; 
+            return;
         }
         let light = lighten(accent);
 
-        let conf_d = dir.join("conf.d");
         let _ = fs::remove_file(dir.join("conf.d/wallgradient.fish"));
         if in_path("fish") {
             let script = format!(
@@ -253,15 +252,11 @@ fn pf(c: Rgb) -> String {
                 a = hex_nohash(accent),
                                  l = hex_nohash(light),
             );
-
-            if in_path("fish") {
-                let _ = Command::new("fish").args(["--no-config", "-c", &script]).status();
-            }
-
-            if let Err(e) = fs::write(conf_d.join("wallgradient.fish"), script) {
-                eprintln!("fish: {e}");
-            }
+            let _ = Command::new("fish")
+            .args(["--no-config", "-c", &script])
+            .status();
         }
+
         if in_path("pfetch") {
             let funcs = dir.join("functions");
             let _ = fs::create_dir_all(&funcs);
@@ -285,27 +280,79 @@ pf(accent),
             }
         }
     }
-    /// sway
-    fn update_sway(accent: Rgb) {
-        let c = hex(accent);
-        let d = hex(dim(accent));
-        // border, background, text, indicator, child_border
-        let _ = Command::new("swaymsg")
-        .args(["client.focused", &c, &d, "#ffffff", &c, &c])
-        .status();
+    /// niri
+    fn update_niri(accent: Rgb) -> std::io::Result<()> {
+        let path = cfg().join("niri/config.kdl");
+        let Ok(text) = fs::read_to_string(&path) else {
+            return Ok(()); // niri не используется
+        };
+        let color = hex(accent);
+        let mut depth = 0i32;
+        let mut block: Option<i32> = None;
+        let mut out: Vec<String> = Vec::new();
+
+        for line in text.lines() {
+            let code = line.trim().split("//").next().unwrap_or("").trim();
+            let mut new_line = line.to_string();
+
+            if block.is_some() && code.starts_with("active-color") {
+                if let Some(q1) = line.find('"') {
+                    if let Some(q2) = line[q1 + 1..].find('"') {
+                        let end = q1 + 1 + q2 + 1;
+                        new_line = format!("{}\"{}\"{}", &line[..q1], color, &line[end..]);
+                    }
+                }
+            }
+            if block.is_none()
+                && (code.starts_with("focus-ring") || code.starts_with("border"))
+                && code.ends_with('{')
+                {
+                    block = Some(depth);
+                }
+                depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
+            if let Some(d) = block {
+                if depth <= d {
+                    block = None;
+                }
+            }
+            out.push(new_line);
+        }
+
+        let new_text = out.join("\n") + "\n";
+        if new_text != text {
+            fs::write(path, new_text)?;
+        }
+        Ok(())
+    }
+    fn wallpaper_from_niri() -> Option<PathBuf> {
+        let text = fs::read_to_string(cfg().join("niri/config.kdl")).ok()?;
+        for line in text.lines() {
+            let l = line.trim();
+            if l.starts_with("//") || !l.contains("swaybg") {
+                continue;
+            }
+            let args: Vec<&str> = l.split('"').skip(1).step_by(2).collect();
+            if let Some(i) = args.iter().position(|a| *a == "-i" || *a == "--image") {
+                if let Some(p) = args.get(i + 1) {
+                    return Some(PathBuf::from(p.replace("$HOME", home().to_str()?)));
+                }
+            }
+        }
+        None
     }
       fn main() {
             let path = env::args()
         .nth(1)
         .map(PathBuf::from)
         .or_else(wallpaper_from_sway)
+        .or_else(wallpaper_from_niri)
         .unwrap_or_else(|| {
-            eprintln!("Укажите путь к обоям: wallcolor /path/to/img.png");
+            eprintln!("Не удалось распознать, укажите путь вручную: wallcolor /path/to/img.png");
             std::process::exit(1);
         });
 
     let Some(base) = dominant_color(&path) else {
-        eprintln!("Ошибка при чтении изображения: {}", path.display());
+        eprintln!("Произошел сбой при чтении изображения: {}", path.display());
         std::process::exit(1);
     };
     let accent = brighten(base);
@@ -318,5 +365,7 @@ pf(accent),
         eprintln!("fastfetch: {e}");
     }
     update_fish(accent);
-    update_sway(accent);
+    if let Err(e) = update_niri(accent) {
+        eprintln!("niri: {e}");
+    }
 }
