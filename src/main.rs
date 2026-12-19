@@ -278,15 +278,37 @@ fn pf(c: Rgb) -> String {
         let light = lighten(accent);
 
         let _ = fs::remove_file(dir.join("conf.d/wallgradient.fish"));
-        if in_path("fish") {
-            let script = format!(
-                "set -U fish_color_user {a}; set -U fish_color_host {a}; set -U fish_color_cwd {l}",
-                a = hex_nohash(accent),
-                                 l = hex_nohash(light),
-            );
-            let _ = Command::new("fish")
-            .args(["--no-config", "-c", &script])
-            .status();
+
+        let vars_path = dir.join("fish_variables");
+        if let Ok(mut vars) = fs::read_to_string(&vars_path) {
+            for (name, value) in [
+                ("fish_color_user", hex_nohash(accent)),
+                ("fish_color_host", hex_nohash(accent)),
+                ("fish_color_cwd", hex_nohash(light)),
+            ] {
+                let prefix = format!("SETUVAR {name}:");
+                let line = format!("{prefix}{value}");
+                let mut found = false;
+                let mut lines: Vec<String> = vars
+                .lines()
+                .map(|l| {
+                    if l.starts_with(&prefix) {
+                        found = true;
+                        line.clone()
+                    } else {
+                        l.to_string()
+                    }
+                })
+                .collect();
+                if !found {
+                    lines.push(line);
+                }
+                vars = lines.join("\n") + "\n";
+            }
+            let tmp = dir.join("fish_variables.wc-tmp");
+            if fs::write(&tmp, &vars).is_ok() {
+                let _ = fs::rename(&tmp, &vars_path);
+            }
         }
 
         if in_path("pfetch") {
@@ -302,7 +324,7 @@ function pfetch --wraps pfetch\n\
 end\n",
 pf(accent),
                                   pf(light),
-                                  pf(dim(accent)),
+                                  pf(light),
                                   accent.0,
                                   accent.1,
                                   accent.2,
