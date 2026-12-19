@@ -1,7 +1,8 @@
 wallgradient picks the dominant color of your wallpaper and recolors your bar, fetch tools, shell prompt and window border. it is a single binary, not a daemon: run it at startup and after changing the wallpaper. templates let you recolor anything else (WIP).
 
-<img width="1920" height="1080" alt="изображение" src="https://github.com/user-attachments/assets/13336eb9-40db-4fd0-bf5f-4b9e1d17cc89" />
-<img width="1920" height="1080" alt="изображение" src="https://github.com/user-attachments/assets/377393b8-14c2-4715-bf7b-2211db49a8ab" />
+<img width="1920" height="1080" alt="изображение" src="https://github.com/user-attachments/assets/d788c14d-2751-4ddd-b186-7db124ee73c3" />
+<img width="1920" height="1080" alt="изображение" src="https://github.com/user-attachments/assets/89678644-2c12-49ab-9634-54683436f07e" />
+
 
 
 ## SUPPORTED
