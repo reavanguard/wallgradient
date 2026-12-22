@@ -29,8 +29,16 @@ the file specified in `wc-target` is completely overwritten, so reference it fro
 commands defined in `wc-reload` are executed with your user privileges - only use templates you trust.
 
 ## INSTALLATION
+1 option. Prebuilt binary
+Download the archive from [Releases](https://github.com/reavanguard/wallgradient/releases) (x86_64 Linux, glibc >= 2.39), then:
 
-requires the Rust toolchain
+```sh
+tar xzf wallgradient-v0.1.0-x86_64-linux.tar.gz
+install -Dm755 wallgradient-v0.1.0-x86_64-linux/wallgradient ~/.local/bin/wallgradient
+```
+
+
+Or 2 option. Requires the Rust toolchain
 
 ```sh
 git clone https://github.com/reavanguard/wallgradient
